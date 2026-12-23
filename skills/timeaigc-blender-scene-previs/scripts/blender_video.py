@@ -5,6 +5,7 @@ import bpy
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('mode',choices=['encode','decode']);p.add_argument('--input',required=True);p.add_argument('--output',required=True);p.add_argument('--fps',type=int,default=12);p.add_argument('--width',type=int,required=True);p.add_argument('--height',type=int,required=True);p.add_argument('--frames',type=int,required=True)
+    p.add_argument('--quality',choices=('HIGH','PERC_LOSSLESS'),default='HIGH')
     a=p.parse_args(sys.argv[sys.argv.index('--')+1:]);src=Path(a.input).resolve();dst=Path(a.output).resolve()
     if dst.exists():raise ValueError('Output exists: use a fresh path')
     bpy.ops.wm.read_factory_settings(use_empty=True);s=bpy.context.scene
@@ -20,7 +21,7 @@ def main():
         strip.frame_final_duration=a.frames
         if hasattr(s.render.image_settings,'media_type'):s.render.image_settings.media_type='VIDEO'
         s.render.image_settings.file_format='FFMPEG';s.render.ffmpeg.format='MPEG4';s.render.ffmpeg.codec='H264'
-        s.render.ffmpeg.constant_rate_factor='HIGH';s.render.ffmpeg.ffmpeg_preset='GOOD';s.render.ffmpeg.audio_codec='NONE'
+        s.render.ffmpeg.constant_rate_factor=a.quality;s.render.ffmpeg.ffmpeg_preset='GOOD';s.render.ffmpeg.audio_codec='NONE'
         s.render.filepath=str(dst);dst.parent.mkdir(parents=True,exist_ok=True)
     else:
         strip=ed.strips.new_movie('encoded',str(src),channel=1,frame_start=1)

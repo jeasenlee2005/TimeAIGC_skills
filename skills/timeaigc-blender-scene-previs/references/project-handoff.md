@@ -22,9 +22,11 @@ v2.2 为既有 `schema_version:1` 项目索引增加 `project_id`、`character_r
 
 ## 场景包及实际单位
 
-`scenes` 仍以稳定场景 ID 为键，每项含 `name`、`state`、`active_version`、`versions`；版本值指向场景清单，可为相对路径字符串或 `{manifest:相对路径}`。未选采用版本时先处理缺项。当前 v2.2 适配器只接受索引 active_version：用户明确选择历史版本时，先按授权登记采用版本并复核，不用 `--scene-blend` 指向另一个文件来绕过索引。
+`scenes` 仍以稳定场景 ID 为键，每项含 `name`、`state`、`active_version`、`versions`；版本值指向场景清单，可为相对路径字符串或 `{manifest:相对路径}`。未选采用版本时先处理缺项。v2.3 继续只接受索引中的 `active_version`。用户明确选择历史版本时，先按授权登记采用版本并复核，不用 `--scene-blend` 指向另一个文件来绕过索引。
 
-v2.2 的 `scene_binding.py` 对采用版本做强绑定：场景清单须有匹配的 `id`、`version`、`state:"confirmed"|"approved"` 和 `files.scene:{path,sha256}`。该 `path` 相对场景清单所在目录；索引中的 manifest 路径则相对项目根。实际 `.blend` 哈希、所选 `--scene-blend` 规范路径都必须匹配。绑定保存场景与清单的路径、版本和哈希，后续校验对照当前索引；变化后的旧预演不能继续冒充当前结果。以下旧交接 schema 字段可以保留，但只写旧 `files.blend` 或 `geometry_status:ready` 不满足新增适配器。
+`scene_binding.py` 优先沿用 v2.2 当前场景清单。要求匹配的 `id`、`version`、`state:"confirmed"|"approved"` 和 `files.scene:{path,sha256}`。模型路径相对清单目录，索引中 manifest 路径相对项目根。
+
+对于仅有 `files.blend` 的资产场景清单，v2.3 在预演端按项目根解析模型路径，要求匹配 `kind:scene`、`scene_id`、版本、`geometry_status:ready`、`review.by:user` 及非空审核依据。草稿、拒绝、过期或待审不能采用。已有新版字段冲突时禁止退回旧字段。只有代理自审时先核实用户真实选择，不能把 ready 当成确认。两种方式都核对采用版本、实际模型路径和 SHA-256，绑定模型和清单字节，不改资产 Skill 或源模型。
 
 场景清单沿用 `schema_version:1,kind:"scene"`、场景 ID/版本/状态、`geometry_status`、`appearance_status`、`review`、`files`、`views`。文件记录为 `{path,sha256}`，视图按已有实际资产登记。可执行：
 

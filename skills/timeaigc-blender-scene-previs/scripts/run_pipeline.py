@@ -49,17 +49,25 @@ def validate_expanded_reuse(old_manifest, *, current_timeline_sha256,
             'clean_video_sha256':current_clean_sha256,'mode_contract_file_sha256':expected_contract_sha256,
             'scope':'Exact timeline, clean MP4 bytes, and serialized proxy contract match before expanded review copy.'}
 
-def compare_sequences(root,spec,height,source_root=None):
+def compare_sequences(root,spec,height,source_root=None,*,parallel=False):
     source_root=Path(source_root) if source_root is not None else root
-    records=[]
-    for i in range(spec['frame_count']):
+    def measure(i):
         a=np.asarray(Image.open(source_root/'frames'/f'{i+1:05d}.png').convert('RGB'),dtype=np.float32)
         b=np.asarray(Image.open(source_root/'decoded-clean'/f'frame-{i+1:04d}.png').convert('RGB'),dtype=np.float32)
         c=np.asarray(Image.open(root/'decoded-review'/f'frame-{i+1:04d}.png').convert('RGB'),dtype=np.float32)[:spec['height']]
         e=np.abs(a-b);f=np.abs(b-c)
         mse=float(np.mean((a-b)**2));psnr=99 if mse==0 else 20*math.log10(255/math.sqrt(mse))
-        records.append({'frame':i,'source_vs_clean_mae':float(e.mean()),'source_vs_clean_psnr':psnr,
-                        'clean_vs_review_upper_mae':float(f.mean()),'clean_vs_review_upper_max':float(f.max())})
+        return {'frame':i,'source_vs_clean_mae':float(e.mean()),'source_vs_clean_psnr':psnr,
+                'clean_vs_review_upper_mae':float(f.mean()),'clean_vs_review_upper_max':float(f.max())}
+    frames=range(spec['frame_count'])
+    if parallel:
+        from concurrent.futures import ThreadPoolExecutor
+        # Bound working memory as well as worker count for larger projects.
+        workers=min(4,max(1,3_000_000//(spec['width']*height)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            records=list(pool.map(measure,frames))
+    else:
+        records=list(map(measure,frames))
     result={'frames_checked':len(records),'source_vs_clean_worst_mae':max(r['source_vs_clean_mae'] for r in records),
             'source_vs_clean_min_psnr':min(r['source_vs_clean_psnr'] for r in records),
             'clean_vs_review_upper_worst_mae':max(r['clean_vs_review_upper_mae'] for r in records),
@@ -94,6 +102,7 @@ def sheet(paths,out,font_path,width=480):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--project-root');p.add_argument('--fixture-unregistered',action='store_true');p.add_argument('--rendered-dir',required=True);p.add_argument('--timeline',required=True);p.add_argument('--blender',required=True);p.add_argument('--font',required=True)
+    p.add_argument('--director-media',action='store_true',help=argparse.SUPPRESS)
     p.add_argument('--mode',choices=['compact','expanded'],default='compact')
     p.add_argument('--panel-height',default='auto',help='auto selects the minimum fixed height; or supply a positive pixel height')
     p.add_argument('--show-usage-hint',action='store_true',help='Display the exact optional user-approved usage sentence')
@@ -104,6 +113,8 @@ def main():
     a=p.parse_args();root=Path(a.rendered_dir).resolve();scripts=Path(__file__).resolve().parent
     source_root=Path(a.reuse_clean_from).resolve() if a.reuse_clean_from else root
     spec=json.loads(Path(a.timeline).read_text(encoding='utf-8-sig'));validate_spec(spec)
+    from render_audit import check_packaging, bind_receipt
+    check_packaging(source_root,spec)
     registry_bound=bool(spec.get('project_id') or spec.get('registry_binding_sha256'))
     if registry_bound:
         rb_path=source_root/'registry-binding.json'
@@ -135,16 +146,40 @@ def main():
     compose_args=[sys.executable,str(scripts/'dual_video.py'),'--spec',str(Path(a.timeline).resolve()),'--clean-frames',str(source_root/'frames'),'--output',str(root/'review_frames'),'--font',a.font,
          '--mode',a.mode,'--panel-height',str(a.panel_height),'--max-chars-per-second',str(a.max_chars_per_second),'--min-page-seconds',str(a.min_page_seconds)]
     if a.show_usage_hint:compose_args.append('--show-usage-hint')
+    if a.director_media:compose_args.append('--director-media')
     run(compose_args,'compose')
     report=json.loads((root/'review_frames/dual-video-report.json').read_text(encoding='utf-8'));rh=report['review_height']
+    # Abrupt rotations of saturated, hard-edged proxies need better H.264 quality.
+    # Keep the original step-by-step path's default and the same strict decode gates.
+    quality='PERC_LOSSLESS' if 'render_input' in spec else 'HIGH'
+    fast=None
+    if a.director_media and not a.reuse_clean_from:
+        from director_delivery import encode_pair
+        fast=encode_pair(root,spec,rh,logs/'director-codec.json')
+    if fast:
+        try:
+            metrics,picks=compare_sequences(root,spec,rh,source_root,parallel=True)
+        except ValueError as exc:
+            # Retain evidence of a quality miss. Retry with the original codec, never change a threshold.
+            rejected=logs/'director-rejected'
+            rejected.mkdir()
+            for item in ('clean.mp4','review.mp4','decoded-clean','decoded-review','encoded-validation.json'):
+                if (root/item).exists():(root/item).rename(rejected/item)
+            write(rejected/'reason.json',{'encoder':fast,'reason':str(exc)})
+            fast=None
     for kind,h in [('clean',spec['height']),('review',rh)]:
-        if kind=='clean' and a.reuse_clean_from:continue
+        if fast or kind=='clean' and a.reuse_clean_from:continue
         seq=root/('frames' if kind=='clean' else 'review_frames')
         args=[a.blender,'--background','--factory-startup','--python-exit-code','1','--python',str(scripts/'blender_video.py'),'--']
         opts=['--fps',str(spec['fps']),'--width',str(spec['width']),'--height',str(h),'--frames',str(spec['frame_count'])]
-        run(args+['encode','--input',str(seq),'--output',str(root/(kind+'.mp4'))]+opts,'encode-'+kind)
+        run(args+['encode','--quality',quality,'--input',str(seq),'--output',str(root/(kind+'.mp4'))]+opts,'encode-'+kind)
         run(args+['decode','--input',str(root/(kind+'.mp4')),'--output',str(root/('decoded-'+kind))]+opts,'decode-'+kind)
-    metrics,picks=compare_sequences(root,spec,rh,source_root)
+    if fast:
+        quality=fast
+    else:
+        metrics,picks=compare_sequences(root,spec,rh,source_root,parallel=a.director_media)
+    metrics['encoder_quality']={'clean':'reused' if a.reuse_clean_from else quality,'review':quality}
+    write(root/'encoded-validation.json',metrics)
     timing=compare_timing(root/'clean.mp4',root/'review.mp4',spec['fps'],spec['frame_count'])
     write(root/'mp4-timing-validation.json',timing)
     for kind in ('clean','review'):
@@ -199,6 +234,7 @@ def main():
         manifest['schema_version']=3
         manifest['project_id']=spec['project_id']
         manifest['registry_binding']=binding('registry-binding.json')
+    bind_receipt(root,source_root,spec,manifest)
     write(root/'preview-manifest.json',manifest)
     upload=build_upload_list(root/'preview-manifest.json',project_root=a.project_root);write(root/'upload-list.json',upload)
     rejected=[]

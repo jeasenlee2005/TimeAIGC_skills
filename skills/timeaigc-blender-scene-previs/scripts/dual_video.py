@@ -560,7 +560,7 @@ def compose(spec_path: str | Path, clean_dir: str | Path, output_dir: str | Path
             font_path: str | Path, font_size: int | None = None,
             max_panel_height: int = 4096, *, mode: str = "compact", panel_height: int | str | None = None,
             max_chars_per_second: float = 6.0, min_page_seconds: float = 2.0,
-            show_usage_hint: bool = False) -> dict[str, Any]:
+            show_usage_hint: bool = False, director_media: bool = False) -> dict[str, Any]:
     """Validate, compose and verify every output PNG; return the audit report."""
     raw_output = Path(output_dir).expanduser()
     # Reject explicitly symlinked output parents before resolving the path.
@@ -648,7 +648,7 @@ def compose(spec_path: str | Path, clean_dir: str | Path, output_dir: str | Path
                           font=small_font if row["small"] else font,
                           fill=muted if row["small"] else foreground)
             panels[(layout["id"], page["page_index"])] = panel
-    frames: list[dict[str, Any]] = []
+    tasks = []
     shot_index = 0
     page_index = 0
     for index, path in enumerate(paths):
@@ -658,6 +658,10 @@ def compose(spec_path: str | Path, clean_dir: str | Path, output_dir: str | Path
         layout = layouts[shot_index]
         while index >= layout["pages"][page_index]["end_frame"]:
             page_index += 1
+        tasks.append((index, path, layout, page_index))
+
+    def write_frame(task):
+        index, path, layout, page_index = task
         with Image.open(path) as src:
             src.load()
             if src.size != (spec["width"], spec["height"]) or src.mode != pixel_mode:
@@ -669,7 +673,7 @@ def compose(spec_path: str | Path, clean_dir: str | Path, output_dir: str | Path
             temporary = output_dir / (path.name + ".tmp")
             if target.exists() or temporary.exists():
                 raise ValidationError(f"refusing to overwrite {target.name}")
-            canvas.save(temporary, format="PNG", compress_level=6)
+            canvas.save(temporary, format="PNG", compress_level=1 if director_media else 6)
             temporary.replace(target)
             # Check persisted files, not just the in-memory operation.
             with Image.open(target) as persisted:
@@ -678,12 +682,21 @@ def compose(spec_path: str | Path, clean_dir: str | Path, output_dir: str | Path
                 exact = upper.mode == src.mode and upper.tobytes() == src.tobytes()
                 if not exact:
                     raise AssertionError(f"source pixels changed in review frame {path.name}")
-                frames.append({"frame_index": index, "file": path.name, "shot_id": layout["id"],
+                return {"frame_index": index, "file": path.name, "shot_id": layout["id"],
                                "page_index": page_index,
                                "clean_file_sha256": _sha_file(path), "review_file_sha256": _sha_file(target),
                                "clean_pixels_sha256": _pixel_hash(src),
                                "review_upper_pixels_sha256": _pixel_hash(upper),
-                               "upper_region_exact": exact})
+                               "upper_region_exact": exact}
+
+    if director_media:
+        # Packed in timeline order. Each worker still reads back its PNG and checks every source pixel.
+        from concurrent.futures import ThreadPoolExecutor
+        workers = min(6, max(1, 5_000_000 // (spec["width"] * review_height)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            frames = list(pool.map(write_frame, tasks))
+    else:
+        frames = list(map(write_frame, tasks))
     report: dict[str, Any] = {
         "schema": "timeaigc-dual-video-report/v2", "status": "passed",
         "role": "review-only", "allowed_for_generation": False,
@@ -768,12 +781,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-page-seconds", type=float, default=2.0,
                         help="compact minimum duration of each non-silent dialogue page (default 2)")
     parser.add_argument("--max-panel-height", type=int, default=4096)
+    parser.add_argument("--director-media", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         report = compose(args.spec, args.clean_frames, args.output, args.font,
                          args.font_size, args.max_panel_height, mode=args.mode, panel_height=args.panel_height,
                          max_chars_per_second=args.max_chars_per_second, min_page_seconds=args.min_page_seconds,
-                         show_usage_hint=args.show_usage_hint)
+                         show_usage_hint=args.show_usage_hint, director_media=args.director_media)
     except (ValidationError, OSError, json.JSONDecodeError) as error:
         print(f"dual_video: {error}", file=sys.stderr)
         return 2

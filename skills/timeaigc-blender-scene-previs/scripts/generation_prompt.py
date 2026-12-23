@@ -93,6 +93,12 @@ def generate_prompt(spec, contract):
         for actor in contract['actors']:
             if actor['proxy_mode'] == 'articulated_special':
                 lines.append(f"特殊参考理由（{actor['id']}）：{actor['special_proxy_reason']}")
+    revised = spec.get('director_camera_shots', [])
+    if revised:
+        if not isinstance(revised, list) or not all(type(i) is int and 1 <= i <= len(spec['shots']) for i in revised):
+            raise ValueError('Invalid director shot numbers')
+        numbers = '、'.join(map(str, sorted(set(revised))))
+        lines.append(f'导演台已调整第{numbers}镜。上述镜头的机位、构图和摄影机运动以本版干净预演视频为准，覆盖原分镜中冲突的摄影指令。保留原切点、人物走位和对白。')
     lines.extend([
         '动作、手势、表情、对白与声音以以下完整分镜原文为准，不以代理形体或根位移代替人物表演。',
         '本地只完成预演与提示词准备，未经付费视频生成。提示词不能保证生成结果不受代理外形或运动影响，仍需检查实际生成结果。',

@@ -1,12 +1,45 @@
-# v2.2 本地执行
+# v2.3 本地执行
 
-先按 [项目接入](project-handoff.md) 和 [角色登记](character-registry.md) 完成全项目资料、角色/形态与场景尺度确认。这里的命令在独立副本运行，所有输出使用新目录；不覆盖原技能、旧输出、源场景或仓库，不安装、不推送、不操作 Library。本轮不执行付费视频生成。
+先按 [项目接入](project-handoff.md) 和 [角色登记](character-registry.md) 复用确认来源。只读接入空场景，在项目内的新版本目录运行。默认仅本地预演，不提交付费生成。
 
-## 环境
+## 先检测所选环境
 
-使用已有 Blender、真实 Python 解释器、Pillow、NumPy 及可读中文 TTF/TTC/OTF 字体。不要使用 WindowsApps 占位解释器。JSON、源文本和日志使用 UTF-8。
+在用户选好方式后执行，不能为检测环境预先任选一种或一次配置所有方式。已有授权配置或补依赖时，直接带 `--setup`。仅检查、要求离线或未授权下载时去掉它，已齐备的程序仍可试渲染。只存在 npm 下载缓存、还没有展开模块，不算已装妥。缺失时只说明所需项和修复方式。用户只问环境时到此为止。只改观看栏并复用干净版时按下方复用流程检查实际需要的打包依赖。
 
-编码与完整解码由 `scripts/blender_video.py` 调用 Blender 内置 FFmpeg 完成。已有环境的外部 FFmpeg 曾返回“拒绝访问”；不要借此提权、改权限或安装来源不明软件，也不要把 Blender 编码成功说成外部 ffprobe 或服务适配器已可运行。实际软件版本以测试报告为准。
+从该 Skill 根目录运行。把示例 `three` 改为实际的 `three`、`cpp`、`blender`。预检与渲染共用同一启动器、解释器、缓存及设备参数。明确给出其他安装路径时优先使用用户指定的版本。按实际机器选择一条命令。
+
+```powershell
+pwsh -NoProfile -File ./scripts/previs.ps1 doctor --backend three --setup
+```
+
+```sh
+sh ./scripts/previs.sh doctor --backend three --setup
+```
+
+Windows 可用允许本地脚本的 PowerShell 5.1 或 7。已有 Python 3.11+ 也可直接使用 `python -B -X utf8 scripts/previs.py doctor --backend three --setup`。不要改系统执行策略。避开 WindowsApps 占位程序及 Python 的 `-O`。启动器先找可用解释器，包括 Codex 运行时。两端都可用 `TIMEAIGC_PYTHON` 指定解释器绝对路径。
+
+### 按所选方式补缺
+
+| 范围 | 复用与自动配置 |
+|---|---|
+| 三种方式共用 | 复用 Blender、Python 3.11+、Pillow、NumPy、中文字体。缺失时在专用缓存配置便携 CPython 3.12、Python 库、Blender 及 Noto Sans CJK SC。Blender 用于校准、工程回读及 H.264 编解码 |
+| Blender | 原生 Workbench。无需 Node、浏览器或 C++ 编译器 |
+| Three.js | 检查 Node 22.12+、Chromium 系浏览器及 WebGL 2。缺少运行时可补 Node 24、Chrome for Testing。只在模块缺失或损坏时按锁文件执行 npm ci，禁用安装脚本 |
+| C++ | 先核对已有二进制和源码指纹。需要时使用本机 C++17 编译器，或在隔离目录补 Zig 0.14.1 后编译随包源码。Windows 默认 Direct3D 11，显式选 `--cpp-device cpu` 可走 CPU。macOS 走 CPU，不提供 Metal 加速。设备分别记录，不私自降级 |
+
+macOS 支持 Apple Silicon 与 Intel 的独立安装路径。Intel Mac 自动补 Blender 4.5 LTS，读取 5.x 工程时可能丢失特性，应使用兼容副本并核查构图与对象。Apple Silicon 和 Windows 自动补 Blender 5.2 LTS。保留用户现有可用版本，不重存原资产。两帧自检通过并不能保证某个项目兼容。
+
+### 首次、复用与修复
+
+- 默认 `~/.cache/timeaigc-previs/v23`，可用 `--cache-dir` 或 `TIMEAIGC_PREVIS_CACHE` 指定可信、可写、独立的用户缓存。与素材、片段输出、Skill 和分享包分开。不同项目、不同聊天可复用。不要运行项目提供的程序，也不要复制他人的环境回执来跳过检查。
+- 每次 `doctor` 和 `render` 都复查所选环境。首次、机器或版本变化、依赖变化、失败重试及 `--refresh` 强制复检时，生成两帧内置小场景，验证演员及镜头运动、工程重开、H.264 编解码。只在验过后写入 `environment.json` 的 `ready:true`。记录以方式和设备区分，成功复用时不重复试渲染。技术检查只读本地夹具，不使用用户项目或调用外部生成。
+- 成功读取 JSON 的 `environment_action`（首次 `first`、首次切入 `new-backend`、复用 `reuse`、变化后复检 `dependency-change` 等）、`installed`、`smoke` 和 `compatibility_note`。失败时停止当前方式，核实原因，修复后重试同一方式。保持原安装、原版本目录及其余方式的缓存。故障未解决时给出具体可选方案，不宣称已就绪。
+- 可显式传入 `--blender`、`--font`、`--node`、`--browser`、`--cxx`，或对应的 `TIMEAIGC_BLENDER`、`TIMEAIGC_FONT`、`TIMEAIGC_NODE`、`TIMEAIGC_BROWSER`、`TIMEAIGC_CXX`。若缺 Python 由启动器处理，其余由 Python 入口处理。下载需要网络、剩余磁盘空间及权限。使用固定发行版、哈希和锁文件；下载或校验失败时不得继续执行损坏的程序。无需修改全局安装、系统 PATH 或关闭安全检查。
+- 允许配置时也能在一次 `render ... --setup` 中完成检查和补缺。运行时缓存与几何缓存独立。源字节、单位、视图层、导出器或 Blender 版本变化时重新导出几何，使用链接库时不复用静态缓存。不要把个人缓存和服务回执打进 Skill。
+
+统一入口使用 H.264 的 `PERC_LOSSLESS` 质量档，减少快速运动时高饱和轮廓的失真。原分步入口沿用 `HIGH`。常规编码与完整解码由 `scripts/blender_video.py` 调用 Blender 内置 FFmpeg 完成。即梦适配另需可用的外部 ffprobe。
+
+导演台点「应用修改」更新监看区的「修改预览」，优先用已有 FFmpeg 合成仅供审片的视频。正式交付使用原引擎重新渲染、回读工程并核验双版。系统中同时有 FFmpeg、ffprobe 和 libx264 时，导演台可并行编码两版 H.264，使用 CRF 10，完整解码并按相同阈值逐帧复核。工具缺失、运行失败或画质不达标时回退到原 Blender 编码方式，失败证据保留在本次交付的日志中。
 
 以下路径是命令参数示意，需替换为实际绝对路径；本机 Blender 和字体路径可含空格，应在 shell 中按规范引用。
 
@@ -22,9 +55,23 @@ python <skill>/scripts/project_preflight.py --project-root <project> --scene-id 
 
 登记修订后可另运行 `--mark-stale` 更新项目索引中过期事件；旧清单、视频和快照不改。该参数会写项目索引，普通预检没有这一副作用。
 
-## 2. 从已有无人场景渲染
+## 2. 使用用户选定的引擎
 
-正式入口必须同时给项目根、已登记无人场景和当前镜头数据：
+已确认后运行以下入口。下文的 python 和脚本路径可换为前述同一个启动器，字体可自动发现。示例选用 Three.js，按选择替换 backend。多个片段时用 `--clip` 指定一个片段，每次给出项目内尚不存在的输出目录。禁止把 `--out` 指向旧片段或资产目录。
+
+```text
+python <skill>/scripts/previs.py render --backend three --project-root <项目根> --spec <预演输入.json> --clip <片段ID> --out <项目根>/previews/<片段ID>/v003 --font <中文字体.ttc>
+```
+
+从索引解析实际采用的场景。`--scene-blend` 只用于额外核对同一路径。`--frames-only` 仅调试，不编码、不登记、不允许生成。正式运行自动重开工程核对每帧相机和演员、合成观看版、编解码并登记。成功后检查输出根的 `render-summary.json`、`logs/` 和 `build/<片段ID>/`。不重复调用下方打包命令。技术通过仍须目视验收。统一入口对镜内相邻机位和演员路径做线段与定向包围盒检测。只覆盖输入中可碰撞的 box，角色横向预留 16 厘米，脚底容忍最多 5 毫米地板接缝。切镜不连线，不能代替检查真实网格、近裁切和遮挡。审核几何警告后才能对确实合理的例外显式传 `--allow-warnings`，逐项记录依据。
+
+Three.js 和 C++ 只接收本工具从已求值模型导出的无压缩 GLB 子集。使用双面三角形与实体显示色，保留静态布局、比例和遮挡。两者不复刻节点材质、透明玻璃、灯光阴影、骨架表演与动态环境。遇到实例、形态键、约束、时变物件、复杂修改器、视口与渲染可见性冲突等，停止并建议用户选 Blender。C++ 需要不超过 400 万个三角面、输出不超过 16777216 像素。高面数场景同时核对内存。不同机器的渲染速度与抗锯齿可能不同，不能承诺固定提速或节省特定比例的 Token。
+
+新片段的 `input-spec.json` 保留镜头输入，`motion.json` 记录每帧相机基、焦距像素值、裁剪面及演员根矩阵。坐标为米制 Y 向上，按行排列 3×4。静态场景使用世界坐标，演员网格保留相对根部的实际米制大小，再应用每帧根矩阵。厘米场景也不要对演员另乘 100。源输入仍为 Blender 米制 Z 向上，无须手动转轴或缩放。保留 `bundle.json`、`render-evidence.json`、`previs.blend` 和有实际依赖的 `scene.glb`、`actor-*.glb`。改切点、机位、角色、场景或引擎时重新构建。字幕和对白栏复用仍按下文执行，不能手改哈希或换帧。
+
+### 兼容旧项目的 Blender 分步命令
+
+用户明确选择 Blender 时可沿用 v2.2 分步入口，显式指定项目根、已登记场景和镜头数据。
 
 ```text
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python <skill>/scripts/build_scene.py -- --project-root <project> --scene-blend <project>/production/scenes/scene_m/v001/scene.blend --spec <project>/inputs/scene_m-preview.json --out <project>/production/previews/meters/v005 --render clips
@@ -118,7 +165,7 @@ python <skill>/scripts/reference_guard.py <clip>/preview-manifest.json --project
 
 既有 v2.1 schema2 仍按旧契约兼容检查；schema3 始终要求当前项目，`--legacy-inspect` 不能绕过。不能删登记块、改 schema 或补哈希使旧画面冒充当前项目。保护是防误用，不是恶意视频语义鉴定器。
 
-`dreamina_job.py prepare/submit` 延续清单和逐字 prompt 强制检查，实际提交前重验；它的外部服务依赖不因本地编码通过而自动可用。本轮不调用服务。项目交接 v1 清单与本段参考 schema3 清单分开保存，不改 schema 来迁就错误校验器。
+`dreamina_job.py prepare/submit` 延续清单和逐字 prompt 强制检查，实际提交前重验；它的外部服务依赖不因本地编码通过而自动可用。实际调用必须另外授权。项目交接 v1 清单与本段参考 schema3 清单分开保存，不改 schema 来迁就错误校验器。
 
 ## 留存证据
 
