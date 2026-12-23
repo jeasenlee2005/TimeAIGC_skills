@@ -40,7 +40,22 @@ v2.2 正式项目先按 [角色登记与尺度](character-registry.md) 完成全
 ```json
 {"id":"S01","start":0,"end":5,"source_text":"原文：从门口看人物进入，缓慢推近。甲：我回来了。","summary":"门口中景，人物进入后停下。","dialogue":"甲：我回来了。","camera_start":{"position":[0,-3,1.6],"target":[0,1,1.2],"lens":32},"camera_end":{"position":[0,-2,1.6],"target":[0,1,1.2],"lens":32}}
 ```
-`camera_end` 缺省表示固定机位。位置、目标和焦距线性插值；不是自动贝塞尔绕行。需要曲线轨迹/升降/环绕可拆连续子镜头并保留原镜头关联，或在项目脚本实现曲线，避免引入实际剪切。镜头不能时间重叠或留白。
+省略 `camera_end` 时默认固定机位。原有位置、目标和焦距继续线性插值。v2.3 可在同一镜内添加 `camera_keys` 与 `camera_interpolation`，不增加切点。用 `roll_degrees` 指定绕观察方向的滚转角度，避免跨 360 度时出现意外反转。
+
+以下为一个 30 fps、持续 2 秒的镜头中的相机字段。将其合入该镜，首尾位置、目标、焦距和滚转须分别等于 `camera_start` 和 `camera_end`。时间索引是镜内从零开始的整数帧，严格递增，最后一帧为镜头帧数减一。选择 `linear` 分段线性或 `smooth` 分量单调 Hermite 插值。直接俯拍或仰拍可沿用默认朝向。连续飞越正上方时，在镜头对象上设置固定的世界上方参考向量，如 `"camera_up":[0,1,0]`，再叠加滚转。向量必须非零，与该镜每一帧的观察方向都不平行。若机位沿 Y 轴扫过垂直方向且可能朝向 Y 轴，可选 `[1,0,0]`。逐帧检查画面有没有意外翻转。
+
+```json
+{
+  "camera_start":{"position":[0,-5,1.4],"target":[0,1,1],"lens":30},
+  "camera_end":{"position":[0,-1,1.6],"target":[0,4,1],"lens":26},
+  "camera_interpolation":"smooth",
+  "camera_keys":[
+    {"frame":0,"position":[0,-5,1.4],"target":[0,1,1],"lens":30},
+    {"frame":29,"position":[1,-3,2],"target":[0,3,1],"lens":24,"roll_degrees":4},
+    {"frame":59,"position":[0,-1,1.6],"target":[0,4,1],"lens":26}
+  ]
+}
+```
 
 `source_text` 保留每镜完整原文；`summary` 是人看的简述，不能替代原文。`dialogue` 是原对白字符串，含说话人和标点；无对白使用空串。缺省空串并不证明原分镜无对白，转换时必须人工核对，不能把未提取对白当静默镜头。用于生成绑定的片段还需保留完整 `storyboard_text`，供逐字覆盖检查。对白不会被合成成声音或口型。
 

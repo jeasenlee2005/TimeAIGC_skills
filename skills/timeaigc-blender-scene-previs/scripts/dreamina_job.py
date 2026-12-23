@@ -82,7 +82,11 @@ def prepare(request,cli,reference_manifest=None):
     duration=r['duration'];model=r['model_version'];resolution=r['video_resolution']
     if isinstance(duration,bool) or not isinstance(duration,int) or not 4<=duration<=15:raise ValueError('This adapter supports integer 4..15s; split longer storyboards explicitly')
     if model not in re.findall(r'seedance[\w.]*',help_text):raise ValueError('Model absent from current CLI help')
-    if resolution not in ('720p','1080p','4k') or (model!='seedance2.0_vip' and resolution!='720p'):raise ValueError('Resolution unsupported by this model/adapter')
+    if model=='seedance2.5' and resolution=='480p':
+        if not any('seedance2.5' in line and '480p' in line for line in help_text.splitlines()):
+            raise ValueError('480p missing from live Seedance 2.5 CLI help')
+    elif resolution not in ('720p','1080p','4k') or (model!='seedance2.0_vip' and resolution!='720p'):
+        raise ValueError('Resolution unsupported by this model/adapter')
     if r.get('ratio','16:9') not in ('1:1','3:4','16:9','4:3','9:16','21:9'):raise ValueError('Unsupported ratio')
     if not r.get('prompt','').strip():raise ValueError('Prompt required')
     if not r.get('review',{}).get('accepted') or not r['review'].get('reviewer') or not r['review'].get('basis'):raise ValueError('Record actual preview review; do not invent user approval')

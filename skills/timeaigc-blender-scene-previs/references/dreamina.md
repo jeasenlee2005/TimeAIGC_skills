@@ -4,7 +4,7 @@
 
 依次读取本地官方 `dreamina --help`、`dreamina multimodal2video --help`、`dreamina query_result --help`，以及需要调用的账户命令帮助。复用已有登录，不读取或输出凭据，不主动退出账号。
 
-实际读取于2026-09-16：CLI 1.4.14/build b5ccc5d；`multimodal2video` 支持 `seedance2.0`、`seedance2.0fast`、VIP变体及mini，4–15秒；最多9图、3视频、3音频；非VIP一般720p。实时帮助与后端可用性优先，这不是Seedance 2.5能力证明。
+CLI 能力以实时帮助和后端为准。v2.3 支持在当前 CLI 明示 `seedance2.5` 可用 480p 时，以 `model_version:seedance2.5` 和 `video_resolution:480p` 做低分辨率对照。不要用 720p 替代用户指定的 480p。
 
 随附适配脚本故意只实现已知4–15秒合同。当前帮助不含模型、关键flag改变、分辨率不支持时应失败；不要静默切换模型。帮助新增能力时可在项目副本适配并测试。
 
@@ -27,7 +27,7 @@
 
 当前prepare/submit要求v2参考清单具备完整 `proxy_reference`，把clean视频、源spec/分镜全文、实际演员模式/颜色记录、模式契约、提示词及覆盖报告绑定。请求 `prompt` 必须逐字等于已绑定提示词，并在submit前重验。历史仅含视频哈希的清单只可用 `reference_guard.py --legacy-inspect` 只读查看，不能上传。默认圆柱无手脚，浅色前条只表示方向；特殊分节模式需明确选择、`allow_special_proxy:true`和理由，`closeup_static`始终不进入clean。具体契约见[scene-contract.md](scene-contract.md)。
 
-本轮仅验证本地管线和保护，没有付费服务验证；即使提示词明确禁止模仿圆柱、无肢体、僵直、滑行和符号，也不能保证生成模型不受这些内容影响。
+提交前先确认三维画面、双版实际解码和参考清单通过。生成后按原时间对齐首中尾、切点两侧、穿越与遮挡时刻。实测位置、朝向、主体可见性、对白和动作。记录未复现的内容，即使服务返回成功也不能自动判定视觉通过。
 
 ## 使用脚本
 

@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from proxy_contract import resolve_actor_requests
 from generation_prompt import validate_storyboard
+from motion_track import validate_shot
 
 
 def read_spec(path):
@@ -72,6 +73,7 @@ def validate(d):
             require(all(abs(t*fps-round(t*fps)) < 1e-6 for t in (s['start'],s['end'])), 'Shot cuts must align with frames')
             camera(s['camera_start'])
             camera(s.get('camera_end', s['camera_start']))
+            validate_shot(s, round((s['end']-s['start'])*fps), camera)
             require(isinstance(s.get('source_text'), str) and bool(s['source_text'].strip()), 'Preserve complete source_text for every shot')
             require(isinstance(s.get('dialogue',''), str) and s.get('dialogue','') in s['source_text'], 'source_text must contain dialogue verbatim')
             cursor = s['end']

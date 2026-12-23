@@ -8,7 +8,9 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from motion_track import sample, orientation
 from scene_spec import read_spec, floorplan, validate as validate_scene_spec
 from project_preflight import resolve_clip_actors
 from shape_proxy import build_registry_actor, registry_semantic_record
@@ -48,7 +50,8 @@ def camera(name,c,collection):
 
 def pose(obj,c,meters_per_blender_unit=1.0):
     obj.location=[x/meters_per_blender_unit for x in c['position']];obj.rotation_mode='QUATERNION'
-    obj.rotation_quaternion=(Vector([x/meters_per_blender_unit for x in c['target']])-obj.location).to_track_quat('-Z','Y')
+    direction=Vector([x/meters_per_blender_unit for x in c['target']])-obj.location
+    obj.rotation_quaternion=orientation(direction,c)
     obj.data.lens=c.get('lens',28);obj.data.sensor_width=36;obj.data.clip_start=.05/meters_per_blender_unit;obj.data.clip_end=200/meters_per_blender_unit
 
 
@@ -94,8 +97,9 @@ def geometry_checks(d,clip):
         x=dx*math.cos(angle)-dy*math.sin(angle);y=dx*math.sin(angle)+dy*math.cos(angle)
         return abs(x)<o['size'][0]/2+pad and abs(y)<o['size'][1]/2+pad and abs(point[2]-o['location'][2])<o['size'][2]/2
     for s in clip['shots']:
-        for i in range(21):
-            c=mix(s['camera_start'],s.get('camera_end',s['camera_start']),i/20)
+        count = round((s['end']-s['start'])*clip.get('fps',12))
+        for i in range(count):
+            c=sample(s,i,count)
             for o in d['objects']:
                 if o.get('collidable',True) and o['kind']=='box' and inside(c['position'],o,.03):
                     warnings.append(f"camera {s['id']} intersects {o['id']}")
@@ -109,8 +113,18 @@ def geometry_checks(d,clip):
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--project-root');p.add_argument('--fixture-unregistered',action='store_true',help='Explicit synthetic regression only; no production character confirmation');p.add_argument('--spec',required=True);p.add_argument('--out',required=True);p.add_argument('--scene-blend');p.add_argument('--clip');p.add_argument('--render',choices=['views','clips','all','none'],default='all');p.add_argument('--engine',choices=['BLENDER_WORKBENCH'],default='BLENDER_WORKBENCH');p.add_argument('--allow-warnings',action='store_true');a=p.parse_args(sys.argv[sys.argv.index('--')+1:])
+    p=argparse.ArgumentParser()
+    p.add_argument('--capture',choices=['blender','three','cpp'])
+    p.add_argument('--director-animation',action='store_true',help=argparse.SUPPRESS)
+    p.add_argument('--geometry-cache')
+    p.add_argument('--project-root');p.add_argument('--fixture-unregistered',action='store_true',help='Explicit synthetic regression only; no production character confirmation');p.add_argument('--spec',required=True);p.add_argument('--out',required=True);p.add_argument('--scene-blend');p.add_argument('--clip');p.add_argument('--render',choices=['views','clips','all','none'],default='all');p.add_argument('--engine',choices=['BLENDER_WORKBENCH'],default='BLENDER_WORKBENCH');p.add_argument('--allow-warnings',action='store_true');a=p.parse_args(sys.argv[sys.argv.index('--')+1:])
     d=json.loads(Path(a.spec).read_text(encoding='utf-8-sig'))
+    if a.director_animation and (a.capture!='blender' or a.render!='clips'):
+        raise ValueError('Continuous director rendering is limited to native preview clips')
+    if a.capture and (a.capture=='blender') != (a.render in ('clips','all')):
+        raise ValueError('For Blender capture use --render clips, otherwise --render none')
+    if a.capture and a.render=='views':
+        raise ValueError('Capture requires a clip')
     project_bindings={}
     if a.project_root:
         if not a.scene_blend:raise ValueError('Project preview requires its registered confirmed --scene-blend')
@@ -122,13 +136,15 @@ def main():
             clip['actors']=resolved;project_bindings[clip['id']]=binding
         if a.clip:d['clips']=[c for c in d.get('clips',[]) if c['id']==a.clip]
     elif not a.fixture_unregistered:
-        raise ValueError('v2.2 production requires --project-root and project-wide character preflight')
+        raise ValueError('Project preview requires --project-root and project-wide character preflight')
     validate_scene_spec(d);out=Path(a.out).resolve()
     if out.exists() and any(out.iterdir()): raise ValueError('Output is not empty: choose a new version directory')
     out.mkdir(parents=True,exist_ok=True)
     selected=[c for c in d.get('clips',[]) if not a.clip or c['id']==a.clip]
     if a.clip and not selected: raise ValueError('Unknown clip')
-    warnings={c['id']:geometry_checks(d,c) for c in selected}
+    from motion_track import swept_warnings
+    geometry_test=swept_warnings if a.capture else geometry_checks
+    warnings={c['id']:geometry_test(d,c) for c in selected}
     if any(warnings.values()) and not a.allow_warnings: raise ValueError(json.dumps(warnings,ensure_ascii=False))
     if a.scene_blend:
         source=Path(a.scene_blend).resolve()
@@ -153,7 +169,7 @@ def main():
         if any(x['id'] in bpy.data.objects for clip in selected for x in clip.get('actors',[])):
             raise ValueError('Actor ID collides with source scene object; choose unique IDs')
     else:
-        if a.project_root:raise ValueError('v2.2 project preview requires approved --scene-blend; source unit geometry must be measured')
+        if a.project_root:raise ValueError('Project preview requires approved --scene-blend; source unit geometry must be measured')
         meters_per_blender_unit=1.0;unit_result={'fixture_only':True,'meters_per_blender_unit':1.0}
         print('FIXTURE rebuild mode: production workflow requires --project-root and --scene-blend')
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -170,6 +186,11 @@ def main():
         (out/'views').mkdir(exist_ok=True)
         for v in d['views']:
             scene.camera=bpy.data.objects[v['id']];scene.render.filepath=str(out/'views'/f"{v['id']}.png");bpy.ops.render.render(write_still=True)
+    static = None
+    if a.capture:
+        from render_bundle import Capture, static_scene
+        if a.capture!='blender':
+            static = static_scene(scene,meters_per_blender_unit,out,a.geometry_cache,a.scene_blend)
     for clip in selected:
         scope={**d,**clip}
         requests=resolve_actor_requests(scope,for_clean=True)
@@ -185,19 +206,31 @@ def main():
             marker=scene.timeline_markers.new(s['id'],frame=round(s['start']*fps)+1);marker.camera=cam
         # Bake exact per-frame look-at; both saved .blend and rendered sequence are seek-safe.
         sample_records=[]
+        capture = Capture(scene,actors,meters_per_blender_unit,clipout,static,a.capture) if a.capture else None
         for frame in range(1,n+1):
             t=(frame-1)/fps;scene.frame_set(frame)
             s=next(s for s in clip['shots'] if round(s['start']*fps)<=frame-1<round(s['end']*fps))
-            u=(frame-1-round(s['start']*fps))/max(1,round((s['end']-s['start'])*fps)-1)
-            c=mix(s['camera_start'],s.get('camera_end',s['camera_start']),u);cam=clipcams[s['id']];pose(cam,c,meters_per_blender_unit);scene.camera=cam
+            c=sample(s, frame-1-round(s['start']*fps), round((s['end']-s['start'])*fps))
+            cam=clipcams[s['id']];pose(cam,c,meters_per_blender_unit);scene.camera=cam
             cam.keyframe_insert('location',frame=frame);cam.keyframe_insert('rotation_quaternion',frame=frame);cam.data.keyframe_insert('lens',frame=frame)
             for item in clip.get('actors',[]):
                 ob=actors[item['id']];ob.location=[x/meters_per_blender_unit for x in path_position(item['keys'],t)];ob.keyframe_insert('location',frame=frame)
                 ob.rotation_euler.z=path_yaw(item['keys'],t);ob.keyframe_insert('rotation_euler',frame=frame)
                 if registry_semantic_record(ob)!=actor_records[item['id']]:raise ValueError('Actor local geometry changed')
+            if capture: capture.add(frame,s,cam)
             if frame==1 or frame==n or frame%fps==0: sample_records.append({'frame':frame,'time':t,'shot':s['id'],'camera':c})
-            if a.render in ('clips','all'):
+            if a.render in ('clips','all') and not a.director_animation:
                 scene.render.filepath=str(frames/f'{frame:05d}.png');bpy.ops.render.render(write_still=True)
+        if a.director_animation:
+            # Native director delivery only. Render all baked frames without re-opening the scene per frame.
+            scene.frame_step=1
+            scene.frame_set(1)
+            scene.camera=clipcams[clip['shots'][0]['id']]
+            scene.render.filepath=str(frames/'#####')
+            scene.render.use_file_extension=True
+            scene.render.image_settings.compression=12
+            bpy.ops.render.render(animation=True)
+        if capture: capture.finish()
         scene.frame_set(1);scene.camera=clipcams[clip['shots'][0]['id']]
         bpy.ops.wm.save_as_mainfile(filepath=str(clipout/'previs.blend'))
         (clipout/'samples.json').write_text(json.dumps(sample_records,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -212,6 +245,13 @@ def main():
                         'source_text_sha256':hashlib.sha256(s['source_text'].encode('utf-8')).hexdigest(),
                         'dialogue_sha256':hashlib.sha256(s.get('dialogue','').encode('utf-8')).hexdigest(),
                         **({'storyboard_fields':s['storyboard_fields']} if 'storyboard_fields' in s else {})} for s in clip['shots']]}
+        if clip.get('director_camera_shots'):
+            dual['director_camera_shots'] = clip['director_camera_shots']
+        if capture:
+            from render_bundle import digest
+            (clipout/'input-spec.json').write_bytes(Path(a.spec).read_bytes())
+            dual['render_input']={'backend':a.capture, 'bundle_sha256':digest(clipout/'bundle.json'),
+                                  'motion_sha256':digest(clipout/'motion.json')}
         if a.project_root:
             rb=prepare_registry_binding(project_bindings[clip['id']],Path(a.project_root),clipout)
             (clipout/'registry-binding.json').write_text(json.dumps(rb,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -230,6 +270,9 @@ def main():
                   'all_frames_fixed_local_geometry':True,'paid_generation_performed':False,
                   'limitations':contract['limitations'],'scene_units':unit_result,
                   'world_bounds_m':{key:world_bounds_m(ob,meters_per_blender_unit) for key,ob in actors.items()}}
+        if capture:
+            evidence['backend']=a.capture
+            evidence['bundle_sha256']=hashlib.sha256((clipout/'bundle.json').read_bytes()).hexdigest()
         (clipout/'render-evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
         for ob in list(actorcol.objects): bpy.data.objects.remove(ob,do_unlink=True)
         bpy.data.collections.remove(actorcol)

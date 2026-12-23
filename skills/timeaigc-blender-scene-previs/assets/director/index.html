@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>TimeAIGC · 预演导演台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="desk.css">
+</head>
+<body>
+<header id="mast">
+  <div class="brand">
+    <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 12V7a3 3 0 0 1 3-3h6m10 0h6a3 3 0 0 1 3 3v5m0 10v5a3 3 0 0 1-3 3h-6m-10 0H6a3 3 0 0 1-3-3v-5"/>
+      <path fill="currentColor" stroke="none" d="M13 10.8a1 1 0 0 1 1.5-.9l10.2 6.2a1 1 0 0 1 0 1.8l-10.2 6.2a1 1 0 0 1-1.5-.9Z"/>
+    </svg>
+    <div><strong>导演台</strong><small>TimeAIGC</small></div>
+  </div>
+  <span class="sep brSep"></span>
+  <label class="selectBox projectSelect"><i data-ico="film"></i><select id="project" aria-label="切换预演片段"></select><i data-ico="chev"></i></label>
+  <label class="selectBox versionSelect"><select id="version" aria-label="切换版本"></select><i data-ico="chev"></i></label>
+  <span class="spacer"></span>
+  <button class="state" id="saveStatus" title="打开草稿与批注"><b></b><span>已连接</span></button>
+  <div class="history">
+    <button id="undo" class="icon" title="撤销 · Ctrl / ⌘ Z" data-ico="undo"></button>
+    <button id="redo" class="icon" title="重做 · Ctrl / ⌘ Shift Z" data-ico="redo"></button>
+  </div>
+  <span class="sep actionSep"></span>
+  <button id="files" class="sub" title="导出与文件"><i data-ico="download"></i><span>导出</span></button>
+  <button id="trial" class="primary" disabled><i data-ico="render"></i><span aria-live="polite">应用修改</span></button>
+  <button id="render" class="sub"><i data-ico="film"></i><span>正式交付</span></button>
+  <button id="help" class="icon" title="使用说明与服务设置" data-ico="help"></button>
+</header>
+<div id="job" hidden><span class="spin"></span><strong id="jobTitle"></strong><span id="jobText"></span><span class="spacer"></span><time id="elapsed"></time></div>
+<main id="desk" hidden>
+  <div id="studio">
+    <div id="pair">
+      <section id="monitor" class="panel viewer">
+        <div class="bar">
+          <h2><i data-ico="monitor"></i><span>监看</span></h2>
+          <div class="seg source" id="source">
+            <button data-mode="clean" title="播放已渲染的干净版">干净版</button>
+            <button data-mode="review" title="播放含镜头说明和对白的观看版">观看版</button>
+            <button id="trialSource" data-mode="trial" title="查看已应用的修改，保留正式版" hidden>修改预览</button>
+            <button data-mode="live" title="实时查看相机调整，最终效果以重渲为准">实时取景</button>
+          </div>
+          <div class="spacer"></div>
+          <button id="guides" class="icon" title="三分线 · G" data-ico="grid"></button>
+          <button id="compare" class="icon" title="同帧对比 · B" data-ico="compare"></button>
+          <button id="bigVideo" class="icon" title="放大监看 · F" data-ico="expand"></button>
+        </div>
+        <div id="stage">
+          <div id="screen">
+            <video id="movie" muted playsinline preload="auto" disablepictureinpicture></video>
+            <canvas id="bounded" hidden></canvas>
+            <img id="stills" hidden alt="逐帧预演">
+            <canvas id="web" hidden></canvas><canvas id="flat" hidden></canvas>
+            <div id="wipe" hidden><img id="beforeImage" alt="调整前"><div id="fold"><i data-ico="arrows"></i></div><span id="aName"></span><span id="bName"></span>
+              <input type="range" aria-label="拖动分隔线对比" id="wipeLevel" min="0" max="100" value="50"></div>
+            <div id="grid" hidden><b></b><b></b><b></b><b></b><em></em></div>
+            <div id="placeGuide" hidden aria-hidden="true"><b id="actorPin"></b><i id="aimPin" hidden></i></div>
+          </div>
+          <div class="viewBadge" id="viewBadge" hidden></div>
+          <div class="dragHint">拖动画面调构图 · Alt 拖动环绕</div>
+        </div>
+        <div class="readout">
+          <span id="resolution"></span><span id="engine" class="chip"></span><span class="spacer"></span>
+          <span class="lensData"><i data-ico="lens"></i><span id="lensData"></span></span>
+          <span class="lensData"><i data-ico="height"></i><span id="heightData"></span></span>
+        </div>
+      </section>
+      <section id="plan" class="panel viewer">
+        <div class="bar">
+          <h2><i data-ico="plan"></i>走位图 <span class="degree">90°</span></h2>
+          <span class="spacer"></span>
+          <button id="follow" class="plain" title="地图跟随摄像机"><i data-ico="cross"></i><span>跟随</span></button>
+          <button id="layers" class="icon" title="地图图层" data-ico="layers"></button>
+          <button id="bigMap" class="icon" title="放大走位图" data-ico="expand"></button>
+        </div>
+        <div class="mapWrap">
+          <canvas id="map" role="img" aria-label="俯视走位图。拖动橙色摄影机、青色目标或路径节点调机，滚轮缩放"></canvas>
+          <canvas id="ink" hidden aria-label="手绘当前镜头的机位路径。按下为起点，松开为终点"></canvas>
+          <div id="inkTip" hidden>按住画出整镜路径 · 松开预览 <button id="cancelInk">取消</button></div>
+          <div class="mapTools">
+            <button id="plus" title="放大" class="icon" data-ico="plus"></button>
+            <button id="minus" title="缩小" class="icon" data-ico="minus"></button>
+            <button id="fit" title="适配走位范围" class="icon" data-ico="fit"></button>
+          </div>
+          <div class="popover" id="mapMenu" hidden>
+            <button id="fitScene"><i data-ico="plan"></i>查看全场</button>
+            <button id="fitShot"><i data-ico="fit"></i>聚焦当前镜</button>
+            <label><input type="checkbox" id="allCams" checked>显示其他镜位</label>
+            <label><input type="checkbox" id="names" checked>显示人物名</label>
+          </div>
+        </div>
+        <div class="readout legend">
+          <span><b class="camDot"></b>机位</span><span><b class="tgtDot"></b>目标</span><span><b class="pathDot"></b>人物路径</span>
+          <span class="spacer"></span><span id="mapTip">拖动调机</span>
+        </div>
+      </section>
+    </div>
+    <section class="panel" id="timeline">
+      <div class="transport">
+        <div class="timeGroup"><strong id="timeNow">00:00:00</strong><span> / </span><span id="timeEnd"></span></div>
+        <div class="playGroup">
+          <button id="prevShot" class="icon" data-ico="back" title="上一镜 · ↑"></button>
+          <button id="prev" class="icon" data-ico="prev" title="上一帧 · ←"></button>
+          <button id="play" class="play" data-ico="play" title="播放或暂停 · 空格"></button>
+          <button id="next" class="icon" data-ico="next" title="下一帧 · →"></button>
+          <button id="nextShot" class="icon" data-ico="forward" title="下一镜 · ↓"></button>
+        </div>
+        <div class="speedGroup">
+          <button id="loop" class="plain" title="循环所选镜头 · L"><i data-ico="loop"></i><span>单镜循环</span></button>
+          <label class="selectBox speed"><select id="speed" aria-label="播放速度">
+            <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option><option value="2">2×</option>
+          </select><i data-ico="chev"></i></label>
+        </div>
+      </div>
+      <div id="ribbonScroll">
+        <div id="ribbon">
+          <div id="ruler" aria-hidden="true"></div>
+          <div id="clips" role="group" aria-label="按镜头分段的时间线"></div>
+          <div id="keys"></div>
+          <div id="needle"></div>
+        </div>
+      </div>
+      <div id="caption">
+        <button id="shotList" class="plain" title="选择镜头"><i data-ico="list"></i><span id="counter"></span><i data-ico="chev"></i></button>
+        <div id="captionBody"><div id="summary"></div><div id="line"></div></div>
+        <button id="cut" class="plain" title="按原切点导出当前镜的干净画面"><i data-ico="cut"></i><span>导出单镜</span></button>
+      </div>
+    </section>
+  </div>
+  <aside id="inspector" class="panel">
+    <div class="selection">
+      <div class="selTop"><span class="kicker">当前镜头</span><span id="modified" hidden>已修改</span>
+        <span class="spacer"></span><button id="reset" class="plain" title="还原当前镜头的相机参数"><i data-ico="reset"></i>还原</button></div>
+      <div class="selId"><strong id="selId"></strong><span id="shotDuration"></span><span class="spacer"></span>
+        <button id="shotDoc" class="icon" data-ico="text" title="查看原分镜"></button></div>
+    </div>
+    <div class="tabs">
+      <button data-tab="adjust"><i data-ico="sliders"></i>调机</button>
+      <button data-tab="path"><i data-ico="route"></i>路径</button>
+      <button data-tab="notes"><i data-ico="note"></i>批注<b id="noteCount"></b></button>
+    </div>
+    <div class="inspectScroll">
+      <div id="scopeBox" class="block">
+        <div class="groupTitle">调整范围 <span class="spacer"></span><button id="key" title="在当前帧添加或移除关键帧 · K" class="toKey"><i data-ico="key"></i><span></span></button></div>
+        <div id="scope" class="seg">
+          <button data-scope="all" title="对当前镜头的全部控制点应用相同调整">整镜</button>
+          <button data-scope="frame" title="修改时自动在当前帧落一个关键帧">当前帧</button>
+        </div>
+      </div>
+      <div id="adjustTab">
+        <div class="block sliders" id="sliders"></div>
+        <div class="block compose">
+          <div class="groupTitle">人物构图 <span class="spacer"></span><span class="mini" id="inFrame"></span></div>
+          <label class="selectBox subject"><b id="actorDot"></b><select id="subject" aria-label="构图人物"></select><i data-ico="chev"></i></label>
+          <div class="align">
+            <button data-compose="0.3333333333"><i data-ico="left"></i>左三分</button>
+            <button data-compose="0.5"><i data-ico="center"></i>居中</button>
+            <button data-compose="0.6666666667"><i data-ico="right"></i>右三分</button>
+          </div>
+          <div class="pointControls">
+            <label class="check"><input type="checkbox" id="tracking">逐帧跟随人物</label>
+            <span class="spacer"></span>
+            <button class="linkBtn" id="place" aria-pressed="false" title="选择人物，再点监看画面里的目标位置。只调整相机方向"><i data-ico="place"></i><span>点选构图</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="pathTab" hidden>
+        <div class="block">
+          <div class="groupTitle">运动插值 <span class="spacer"></span>
+            <button class="linkBtn" id="sketch" title="在俯视图上画本镜的平面路线，保留原关键帧上的高度、目标和焦距" aria-pressed="false"><i data-ico="pen"></i><span>手绘路径</span></button>
+          </div>
+          <div id="interp" class="seg"><button data-curve="linear">线性</button><button data-curve="smooth">平滑</button></div>
+          <p class="hint">手绘会替换本镜的平面路线，可撤销。也可拖动图上圆点逐个改机位，左右拖动时间线下的菱形改经过时间。</p>
+          <div id="coords"></div>
+        </div>
+        <div class="block">
+          <div class="groupTitle">关键帧 <span class="mini" id="keyCount"></span><span class="spacer"></span><button id="add" class="plain"><i data-ico="plus"></i>添加</button></div>
+          <div id="points"></div>
+        </div>
+      </div>
+      <div id="notesTab" hidden>
+        <div class="block">
+          <div class="groupTitle">镜头批注<span class="spacer"></span><span id="noteLocation" class="mini"></span></div>
+          <div class="methods" role="group" aria-label="批注处理方式">
+            <button id="useGPT" type="button" aria-pressed="false"><strong>GPT</strong><small>自由描述意图</small></button>
+            <button id="useLocal" type="button" aria-pressed="false"><strong>本地轻量</strong><small>不占 GPT 额度</small></button>
+          </div>
+          <div id="processorNotice">
+            <span id="processorText"></span>
+            <button class="linkBtn" id="processorAction" hidden></button>
+            <progress id="modelProgress" aria-label="模型下载进度" max="100" value="0" hidden></progress>
+          </div>
+          <textarea id="note" maxlength="1000" rows="3" aria-label="当前镜头的批注" placeholder="改成环绕运镜，两个人都留在画面里"></textarea>
+          <div class="noteActions"><button id="agentInfo" class="plain" title="查看当前模式、数据范围与批注示例"><i data-ico="help"></i><span>批注示例</span></button>
+            <button class="sub" id="pin" title="添加到当前镜头 · Ctrl / ⌘ Enter"><i data-ico="plus"></i>添加批注</button>
+          </div>
+          <button id="runAgent" class="primary"><i data-ico="render"></i><span>批量试拍</span></button>
+          <p id="agentResult" role="status" class="hint"></p>
+        </div>
+        <div class="block noteList">
+          <div class="noteFilters" id="noteFilters" aria-label="按状态筛选">
+            <button data-filter="pending">待处理 <b></b></button>
+            <button data-filter="applied">已处理 <b></b></button>
+            <button data-filter="confirmed">已确认 <b></b></button>
+          </div>
+          <div class="noteBar"><button id="allNotes" class="plain">全部镜头</button><span class="spacer"></span><button id="acceptAll" class="linkBtn">确认所有已处理</button></div>
+          <div id="notes"></div>
+          <div class="noteActions"><button class="linkBtn" id="exportEdits">导出修改</button><button class="plain" id="handoff">转交聊天处理</button></div>
+        </div>
+      </div>
+    </div>
+    <div id="commandBox">
+      <div class="groupTitle"><i data-ico="command"></i>调机指令 <span class="spacer"></span><button id="examples" class="linkBtn">示例</button></div>
+      <div class="inputLine"><input id="command" placeholder="机位升高 20 厘米" maxlength="260" aria-label="调机指令">
+        <button id="apply" title="应用到当前镜头" data-ico="enter"></button></div>
+      <button id="asNote" hidden class="linkBtn">将这条意见记为批注</button>
+    </div>
+  </aside>
+</main>
+<div id="loading" role="status"><span class="spin"></span><span>正在载入分镜、视频与走位…</span></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="popup">
+  <div class="dialogHead"><h2 id="popupTitle"></h2><button class="icon" id="dismiss" data-ico="x" title="关闭"></button></div>
+  <div id="popupBody"></div><div class="dialogFoot" id="popupFoot"></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body></html>

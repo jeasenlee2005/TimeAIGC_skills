@@ -212,6 +212,12 @@ def inspect_manifest(manifest_path: str | Path, *, require_proxy_contract: bool 
     if proxy_reference.get("bound_files"):
         spec_path = Path(proxy_reference["bound_files"]["source_spec"]["path"])
         spec = json.loads(spec_path.read_text(encoding="utf-8-sig"))
+        if "render_input" in spec or "render_receipt" in manifest:
+            try:
+                from render_audit import check_receipt
+                check_receipt(root,spec,manifest)
+            except (ImportError,OSError,TypeError,ValueError,KeyError,AttributeError) as exc:
+                raise ReferenceError("Renderer validation failed: " + str(exc)) from exc
         has_registry_identity = any(isinstance(actor, dict) and
                                    any(key in actor for key in ("registry_character_id", "character_id", "registry_form_id"))
                                    for actor in spec.get("actors", []))
