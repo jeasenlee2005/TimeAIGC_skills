@@ -4,7 +4,7 @@
 
 ## 1. 基线与兼容范围
 
-审查基线来自 `~/.codex/skills/timeaigc-blender-scene-previs` 的 `SKILL.md`、七份参考文档，以及 `build_scene.py`、`scene_spec.py`、`package_previews.py`、`validate_handoff.py` 和 `dreamina_job.py`。精确文件版本由独立实验目录的源哈希清单绑定，不能用本段路径代替内容指纹。
+审查基线来自 当时本机安装的预演 Skill 的 `SKILL.md`、七份参考文档，以及 `build_scene.py`、`scene_spec.py`、`package_previews.py`、`validate_handoff.py` 和 `dreamina_job.py`。精确文件版本由独立实验目录的源哈希清单绑定，不能用安装路径代替内容指纹。
 
 基线保留的原则：已有无人场景只读接入，预演只参考构图、相机路径、人数、整体朝向和根位移；原分镜的动作、声音及完整对白仍是生成提示词的事实来源。空场景不能被演员污染，空间预演不能宣称验证了步态、表演、持握、精确接触、IK、物理碰撞求解或口型。不能为了验收好看而给代理添加这些动画。
 
