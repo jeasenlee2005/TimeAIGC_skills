@@ -1,0 +1,4 @@
+interface:
+  display_name: "TimeAIGC_动态预演"
+  short_description: "按编号或剧情找回预演，从关键帧目录进入三引擎导演台，调镜、批注与试拍"
+  default_prompt: "使用 $timeaigc-previs 打开项目的关键帧目录，按片段编号或剧情找回预演，接着查看已保存的调机和批注。新建时先让我选择 Blender、Three.js 或 C++。批注默认 GPT，也可选本地轻量。"
